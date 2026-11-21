@@ -1,0 +1,39 @@
+# The binding is cgo-free; the tests need the GStreamer runtime and the plugins
+# the recording pipeline relies on. Two Fedora releases, like the GTK binding,
+# so a symbol that only exists in the newest one shows up before a user finds it.
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_COMMIT_TAG
+
+stages:
+  - check
+
+variables:
+  GO_VERSION: "1.27.4"
+  GOLANGCI_LINT_VERSION: "v2.15.0"
+
+.go:
+  stage: check
+  image: registry.fedoraproject.org/fedora:$FEDORA
+  variables:
+    CGO_ENABLED: "0"
+  before_script:
+    - dnf install -y --setopt=install_weak_deps=False git tar gzip make gcc golang
+    - |
+      if ! command -v go >/dev/null || [ "$(go env GOVERSION)" != "go$GO_VERSION" ]; then
+        curl -fsSL "https://go.dev/dl/go${GO_VERSION}.linux-amd64.tar.gz" | tar -C /usr/local -xz
+        export PATH="/usr/local/go/bin:$PATH"
+      fi
+    - go version
+
+check:
+  extends: .go
+  parallel:
+    matrix:
+      - FEDORA: ["44", "45"]
+  script:
+    - dnf install -y --setopt=install_weak_deps=False gstreamer1 gstreamer1-devel
+        gstreamer1-plugins-base gstreamer1-plugins-good gstreamer1-plugins-bad-free
+    - make build vet test
