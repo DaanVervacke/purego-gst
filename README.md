@@ -52,6 +52,14 @@ sudo dnf install gstreamer1 gstreamer1-plugins-base gstreamer1-plugins-good \
                  gstreamer1-plugins-bad-free
 ```
 
+## Related projects
+
+[gtk4-purego](https://gitlab.com/metal3d/gtk4-purego) is the GTK4 binding this
+project is modelled on. The two divide the work: `gtk4-purego` owns the window
+and its widgets, `gst-purego` runs the pipeline, and neither imports the other.
+An application that needs both depends on both and keeps the rendering between
+them — for example by pulling samples from an `appsink`.
+
 ## Licence
 
 MIT, like the GTK binding.
