@@ -11,10 +11,14 @@ import (
 // MessageType mirrors GstMessageType, only the bits the binding reacts to.
 type MessageType uint32
 
+// The values are GStreamer's own: EOS, ERROR, WARNING, INFO, TAG, BUFFERING
+// and STATE_CHANGED, in that order. STATE_CHANGED is bit 6, not bit 3 — the
+// binding had it on INFO, so a caller waiting for the pipeline to play never
+// saw it and fell back on a timeout.
 const (
 	MessageEOS          MessageType = 1 << 0
 	MessageError        MessageType = 1 << 1
-	MessageStateChanged MessageType = 1 << 3
+	MessageStateChanged MessageType = 1 << 6
 )
 
 // Bus carries the pipeline's diagnostics: an element that cannot open the
@@ -101,4 +105,21 @@ func (m *Message) Close() {
 		purego.SyscallN(addr, m.ptr)
 	}
 	m.ptr = 0
+}
+
+// ParseStateChanged reads the states a MessageStateChanged carries.
+//
+// A pipeline reaches its state asynchronously, and a caller that waits for the
+// microphone has to know when it is really playing: polling the bus for any
+// message is not the same thing.
+func (m *Message) ParseStateChanged() (old, current, pending State, err error) {
+	addr, err := dlsym("gst_message_parse_state_changed")
+	if err != nil {
+		return 0, 0, 0, err
+	}
+	var from, to, next int32
+	purego.SyscallN(addr, m.ptr,
+		uintptr(unsafe.Pointer(&from)), uintptr(unsafe.Pointer(&to)), uintptr(unsafe.Pointer(&next)))
+
+	return State(from), State(to), State(next), nil
 }
