@@ -162,3 +162,25 @@ func (e *Element) SendEOS() error {
 
 	return nil
 }
+
+// SetArg sets a property from its string form.
+//
+// GObject properties are a varargs API, which purego cannot call: a double
+// travels in a floating-point register, not in an integer one.
+// gst_util_set_object_arg takes the value as text, which is what a caller that
+// knows the property wants — "volume" to "0.4", an enum to its name.
+func (e *Element) SetArg(name, value string) error {
+	if e == nil || e.ptr == 0 {
+		return fmt.Errorf("gst: no element")
+	}
+	addr, err := dlsym("gst_util_set_object_arg")
+	if err != nil {
+		return err
+	}
+	cname, cvalue := cstring(name), cstring(value)
+	purego.SyscallN(addr, e.ptr, uintptr(unsafe.Pointer(&cname[0])), uintptr(unsafe.Pointer(&cvalue[0])))
+	runtime.KeepAlive(cname)
+	runtime.KeepAlive(cvalue)
+
+	return nil
+}
