@@ -2,10 +2,11 @@ package gst
 
 import (
 	"fmt"
+	"runtime"
 	"time"
+	"unsafe"
 
 	"github.com/ebitengine/purego"
-	"unsafe"
 )
 
 // MessageType mirrors GstMessageType, only the bits the binding reacts to.
@@ -16,8 +17,10 @@ type MessageType uint32
 // binding had it on INFO, so a caller waiting for the pipeline to play never
 // saw it and fell back on a timeout.
 const (
+	MessageUnknown      MessageType = 0
 	MessageEOS          MessageType = 1 << 0
 	MessageError        MessageType = 1 << 1
+	MessageTag          MessageType = 1 << 4
 	MessageStateChanged MessageType = 1 << 6
 )
 
@@ -65,15 +68,38 @@ func (b *Bus) TimedPopFiltered(timeout time.Duration, types MessageType) (*Messa
 
 // Type reports what kind of message this is.
 func (m *Message) Type() MessageType {
-	// gst_message_type is a macro over the GstMessage struct: the type field
-	// is the first member. The pointer is stored as a uintptr, so it is read
-	// back through its storage instead of being converted directly, which
-	// go vet rejects.
+	if m == nil || m.ptr == 0 {
+		return MessageUnknown
+	}
+	// GstMessage embeds a GstMiniObject, and its own GstMessageType field
+	// follows it. Reading offset 0 returned the mini-object GType, which is the
+	// same for every message: the type looked random and a switch on it never
+	// matched. GStreamer keeps this layout since 1.20.
 	message := *(*unsafe.Pointer)(unsafe.Pointer(&m.ptr))
-	kind := *(*uint32)(message)
+	kind := *(*uint32)(unsafe.Add(message, miniObjectSize))
 
 	return MessageType(kind)
 }
+
+// gstMiniObject mirrors GstMiniObject up to the field that follows it in
+// GstMessage. Its size is the offset of GstMessageType: 64 bytes where pointers
+// are 64-bit, 36 where they are 32-bit.
+type gstMiniObject struct {
+	gtype       uintptr
+	refcount    int32
+	lockstate   int32
+	flags       uint32
+	copy        uintptr
+	dispose     uintptr
+	free        uintptr
+	privUint    uint32
+	privPointer uintptr
+}
+
+// miniObjectSize is sizeof(GstMiniObject). It is computed from the mirror
+// struct rather than hardcoded, because the padding differs with the pointer
+// size.
+var miniObjectSize = unsafe.Sizeof(gstMiniObject{})
 
 // ParseError returns the message an element posted with MessageError.
 func (m *Message) ParseError() error {
@@ -122,4 +148,47 @@ func (m *Message) ParseStateChanged() (old, current, pending State, err error) {
 		uintptr(unsafe.Pointer(&from)), uintptr(unsafe.Pointer(&to)), uintptr(unsafe.Pointer(&next)))
 
 	return State(from), State(to), State(next), nil
+}
+
+// ParseTag reads a string tag (a title, an artist, a genre...) out of a
+// MessageTag. The second result reports whether the tag was present: a stream
+// without a title is not an error.
+func (m *Message) ParseTag(name string) (string, bool, error) {
+	if m == nil || m.ptr == 0 {
+		return "", false, fmt.Errorf("gst: no message")
+	}
+	parseAddr, err := dlsym("gst_message_parse_tag")
+	if err != nil {
+		return "", false, err
+	}
+	getAddr, err := dlsym("gst_tag_list_get_string")
+	if err != nil {
+		return "", false, err
+	}
+	unrefAddr, err := dlsym("gst_tag_list_unref")
+	if err != nil {
+		return "", false, err
+	}
+
+	var list uintptr
+	purego.SyscallN(parseAddr, m.ptr, uintptr(unsafe.Pointer(&list)))
+	if list == 0 {
+		return "", false, nil
+	}
+	defer purego.SyscallN(unrefAddr, list)
+
+	cname := cstring(name)
+	var value *byte
+	ok, _, _ := purego.SyscallN(getAddr, list, uintptr(unsafe.Pointer(&cname[0])), uintptr(unsafe.Pointer(&value)))
+	runtime.KeepAlive(cname)
+	if ok == 0 || value == nil {
+		return "", false, nil
+	}
+
+	text := gostring(value)
+	if freeAddr, err := dlsym("g_free"); err == nil {
+		purego.SyscallN(freeAddr, uintptr(unsafe.Pointer(value)))
+	}
+
+	return text, true, nil
 }

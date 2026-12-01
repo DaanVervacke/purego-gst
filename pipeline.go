@@ -184,3 +184,33 @@ func (e *Element) SetArg(name, value string) error {
 
 	return nil
 }
+
+// FactoryName returns the name of the factory that created the element, for
+// example "jpegenc" or "pngenc".
+//
+// A caller that only knows the element name "fyne-imageencoder" has no way to
+// tell two encoders apart, and they do not share their quality property: jpegenc
+// has "quality", pngenc has "compression-level".
+func (e *Element) FactoryName() (string, error) {
+	if e == nil || e.ptr == 0 {
+		return "", fmt.Errorf("gst: no element")
+	}
+	getFactory, err := dlsym("gst_element_get_factory")
+	if err != nil {
+		return "", err
+	}
+	getName, err := dlsym("gst_object_get_name")
+	if err != nil {
+		return "", err
+	}
+	factory, _, _ := purego.SyscallN(getFactory, e.ptr)
+	if factory == 0 {
+		return "", fmt.Errorf("gst: the element has no factory")
+	}
+	name, _, _ := purego.SyscallN(getName, factory)
+	if name == 0 {
+		return "", fmt.Errorf("gst: the factory has no name")
+	}
+
+	return gostring(*(**byte)(unsafe.Pointer(&name))), nil
+}

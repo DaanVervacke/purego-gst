@@ -5,9 +5,10 @@ run time with [purego](https://github.com/ebitengine/purego), in the same spirit
 as [gtk4-purego](https://gitlab.com/metal3d/gtk4-purego).
 
 The binding is deliberately small: it covers building a pipeline from its
-description, driving its state, reading its bus, and pulling decoded samples from
-an `appsink` — not every GStreamer API. `docs/DESIGN.md` lists the functions that
-are in scope and the decisions behind them.
+description, driving its state, reading its bus, moving the cursor, reading
+properties, and pulling decoded samples from an `appsink` — not every GStreamer
+API. `docs/DESIGN.md` lists the functions that are in scope and the decisions
+behind them.
 
 ```go
 gst.Init()

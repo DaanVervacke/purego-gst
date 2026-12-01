@@ -34,12 +34,28 @@ pipeline in Go and get its data and errors back as values.
 | `gst_version` | log line, bug reports |
 | `gst_parse_launch` | the pipeline builder: the caller writes the description |
 | `gst_element_set_state` | play, stop, pause |
+| `gst_element_get_state` | wait for the asynchronous change to settle |
+| `gst_element_query_position` / `gst_element_query_duration` | where the stream is, how long it is |
+| `gst_element_seek_simple` | move the cursor |
 | `gst_bin_get_by_name` | reach a named element, typically an `appsink` |
+| `gst_element_get_factory`, `gst_object_get_name` | tell `jpegenc` from `pngenc` |
 | `gst_element_get_bus` | errors, warnings and end-of-stream |
 | `gst_bus_timed_pop_filtered` | waits with a timeout, so a UI thread is never stuck |
 | `gst_message_parse_error` | turn a bus message into a Go error |
+| `gst_message_parse_tag`, `gst_tag_list_get_string` | the title of a stream |
 | `gst_message_unref`, `gst_object_unref`, `gst_sample_unref` | release what was handed to us |
-| `g_error_free` | give a `GError` back to GLib |
+| `g_error_free`, `g_free` | give a `GError` or a tag string back to GLib |
+
+### Properties, from `libgobject-2.0.so.0`
+
+| symbol | why |
+| --- | --- |
+| `g_object_get_property` | read a property: the varargs `g_object_get` cannot be called from Go |
+| `g_value_init`, `g_value_unset`, `g_value_get_*` | the GValue that carries the answer |
+| `g_type_from_name` | the GType of "gfloat", "gboolean"... without hardcoding numbers |
+
+Writing a property does not need GObject: `gst_util_set_object_arg` takes the
+value in its text form.
 
 ### Samples, from `libgstapp-1.0.so.0`
 
@@ -63,6 +79,19 @@ GStreamer, not using this binding. The same applies to `GstBuffer` and
 `GstSample` beyond the pull path: the bytes are copied into Go memory and the C
 object is released before `PullSample` returns, so no GStreamer pointer outlives
 the call.
+
+## The one struct that is read directly
+
+`GstMessageType` has no accessor: `GST_MESSAGE_TYPE` is a macro over the struct,
+and the field sits after the `GstMiniObject` that every message embeds. The
+binding mirrors `GstMiniObject` to compute the offset (64 bytes where pointers
+are 64-bit, 36 where they are 32-bit) instead of hardcoding it. This is the only
+place where a C layout leaks into the binding, and it is covered by a test that
+checks a known message reports the type it was filtered on.
+
+GStreamer has kept that layout since 1.20. Reading offset 0 — what the first
+version of the binding did — returns the mini-object `GType`, which is identical
+for every message: a `switch` on it silently matched nothing.
 
 ## Shapes
 
