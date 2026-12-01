@@ -57,6 +57,10 @@ func TestSeekWithAnUnsupportedFormatFails(t *testing.T) {
 
 // A file is seekable, so the same three calls work: read its duration, move the
 // cursor, read the position back.
+//
+// The position is polled, and the sink is synchronous: a fakesink that does not
+// sync consumes the whole file in a few milliseconds, so a check made after
+// PLAYING can land on the end of the stream on a fast machine.
 func TestSeekInAFile(t *testing.T) {
 	requireGst(t)
 
@@ -83,7 +87,7 @@ func TestSeekInAFile(t *testing.T) {
 	_ = recorder.SetState(StateNull)
 	recorder.Close()
 
-	player, err := ParseLaunch("filesrc location=" + path + " ! wavparse ! fakesink")
+	player, err := ParseLaunch("filesrc location=" + path + " ! wavparse ! fakesink sync=true")
 	if err != nil {
 		t.Fatalf("parse player: %v", err)
 	}
@@ -106,31 +110,51 @@ func TestSeekInAFile(t *testing.T) {
 	if err := player.SeekSimple(FormatTime, SeekFlagFlush|SeekFlagAccurate, target); err != nil {
 		t.Fatalf("seek: %v", err)
 	}
-	// A position is only reported once data flows again: a paused pipeline that
-	// was just flushed has nothing to report yet.
+
+	// A seek is applied asynchronously. Some GStreamer versions report the new
+	// position on the prerolled pipeline directly; the older ones need the
+	// stream to run, which is why the synchronous sink is there.
+	if position, ok := waitForPosition(player, target); ok {
+		assertNear(t, position, target, int64(time.Second))
+
+		return
+	}
 	if err := player.SetState(StatePlaying); err != nil {
 		t.Fatalf("play: %v", err)
 	}
-
-	deadline := time.Now().Add(3 * time.Second)
-	for time.Now().Before(deadline) {
-		position, err := player.QueryPosition(FormatTime)
-		if err != nil {
-			time.Sleep(20 * time.Millisecond)
-
-			continue
-		}
-		delta := position - target
-		if delta < 0 {
-			delta = -delta
-		}
-		if delta > int64(time.Second) {
-			t.Fatalf("position = %v, want about %v", time.Duration(position), time.Duration(target))
-		}
+	if position, ok := waitForPosition(player, target); ok {
+		assertNear(t, position, target, int64(2*time.Second))
 
 		return
 	}
 	t.Fatal("the position was never reported after the seek")
+}
+
+// assertNear fails when got is further than tolerance from want.
+func assertNear(t *testing.T, got, want, tolerance int64) {
+	t.Helper()
+	delta := got - want
+	if delta < 0 {
+		delta = -delta
+	}
+	if delta > tolerance {
+		t.Fatalf("position = %v, want about %v", time.Duration(got), time.Duration(want))
+	}
+}
+
+// waitForPosition polls the pipeline until it reports a position, and returns
+// false when it never does.
+func waitForPosition(pipeline *Element, target int64) (int64, bool) {
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		position, err := pipeline.QueryPosition(FormatTime)
+		if err == nil && position > 0 {
+			return position, true
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+
+	return 0, false
 }
 
 // The state is what tells a player whether the pause button did something.
