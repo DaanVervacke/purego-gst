@@ -14,13 +14,9 @@ import (
 	"github.com/ebitengine/purego"
 )
 
-// sonames are tried in order. The versioned object is the one a distribution
-// installs; the plain .so is the development symlink, which only exists when
-// the -devel package is present.
-var sonames = []string{
-	"libgstreamer-1.0.so.0",
-	"libgstreamer-1.0.so",
-}
+// sonames is the list of candidates tried for libgstreamer: see library.go for
+// the names each platform uses.
+var sonames = gstreamerLibraryNames()
 
 var (
 	openOnce sync.Once
@@ -42,7 +38,7 @@ func open() error {
 	openOnce.Do(func() {
 		var errs []error
 		for _, name := range sonames {
-			h, err := purego.Dlopen(name, purego.RTLD_NOW|purego.RTLD_GLOBAL)
+			h, err := openLibrary(name)
 			if err == nil {
 				handle = h
 
@@ -63,7 +59,7 @@ func dlsym(name string) (uintptr, error) {
 	if err := open(); err != nil {
 		return 0, err
 	}
-	addr, err := purego.Dlsym(handle, name)
+	addr, err := lookupSymbol(handle, name)
 	if err != nil {
 		return 0, fmt.Errorf("gst: %s: %w", name, err)
 	}

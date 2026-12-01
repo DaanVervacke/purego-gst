@@ -21,8 +21,8 @@ var (
 func dlsymApp(name string) (uintptr, error) {
 	appOnce.Do(func() {
 		var errs []error
-		for _, soname := range []string{"libgstapp-1.0.so.0", "libgstapp-1.0.so"} {
-			handle, err := purego.Dlopen(soname, purego.RTLD_NOW|purego.RTLD_GLOBAL)
+		for _, soname := range gstappLibraryNames() {
+			handle, err := openLibrary(soname)
 			if err == nil {
 				appHandle = handle
 
@@ -35,7 +35,7 @@ func dlsymApp(name string) (uintptr, error) {
 	if appErr != nil {
 		return 0, appErr
 	}
-	addr, err := purego.Dlsym(appHandle, name)
+	addr, err := lookupSymbol(appHandle, name)
 	if err != nil {
 		return 0, fmt.Errorf("gst: %s: %w", name, err)
 	}

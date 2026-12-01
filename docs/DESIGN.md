@@ -98,6 +98,14 @@ for every message: a `switch` on it silently matched nothing.
 - Elements and buses are `*Element` and `*Bus` wrapping a `uintptr`, with a
   `Close` that unrefs exactly once. No `runtime.SetFinalizer`: a leaked pipeline
   keeps the microphone open, which must be visible, not silently cleaned up.
+- Loading is behind `openLibrary` / `lookupSymbol` (`loader_unix.go`,
+  `loader_windows.go`): purego has `Dlopen` everywhere except Windows, where the
+  standard library already wraps `LoadLibrary` and `GetProcAddress`. The
+  candidate names, and the absolute paths the macOS installers use, live in
+  `library.go`.
+- A float property is read from the `GValue` storage rather than through
+  `g_value_get_float`: its result comes back in a floating-point register, which
+  `SyscallN` cannot read on Windows.
 - `ParseLaunch` takes a `GError**`. We allocate a `GError*`, read `domain`,
   `code` and `message`, free it with `g_error_free`, and return a Go error — the
   C detail never escapes.

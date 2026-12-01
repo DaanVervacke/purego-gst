@@ -38,6 +38,31 @@ defer pipeline.SetState(gst.StateNull)
 - **No build tag, no plugin.** GStreamer plugins are loaded by GStreamer
   itself; the binding never guesses which ones are installed.
 
+## Platforms
+
+The libraries are opened at run time, so the same Go binary works wherever
+GStreamer is installed. The shared objects do not have the same name
+everywhere, and the loader tries them in this order:
+
+| system | library | where |
+| --- | --- | --- |
+| Linux | `libgstreamer-1.0.so.0` | the distribution path |
+| macOS | `libgstreamer-1.0.0.dylib` | `DYLD_*` paths, then `/opt/homebrew/lib`, `/usr/local/lib`, `/Library/Frameworks/GStreamer.framework/Versions/1.0/lib` |
+| Windows | `gstreamer-1.0-0.dll` | the executable directory and `PATH` |
+
+`libgstapp` (the appsink) and `libgobject` (the properties) follow the same
+pattern: `libgstapp-1.0.so.0` / `libgstapp-1.0.0.dylib` / `gstapp-1.0-0.dll`, and
+`libgobject-2.0.so.0` / `libgobject-2.0.0.dylib` / `gobject-2.0-0.dll`.
+
+- **Windows**: install the MSVC runtime package and add
+  `C:\gstreamer\1.0\msvc_x86_64\bin` to `PATH`. GStreamer finds its plugins
+  relative to `gstreamer-1.0-0.dll`, so the installation layout must be kept.
+- **macOS**: `brew install gstreamer` is enough; the official `.pkg` installs a
+  framework, which is also found. With a Homebrew prefix of your own, set
+  `DYLD_FALLBACK_LIBRARY_PATH` to its `lib` directory.
+- **Linux**: only the runtime package is needed. The `-devel` package brings the
+  unversioned `.so` symlink, which is a fallback, not a requirement.
+
 ## Build and test
 
 ```sh

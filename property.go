@@ -3,6 +3,7 @@ package gst
 import (
 	"errors"
 	"fmt"
+	"math"
 	"runtime"
 	"sync"
 	"unsafe"
@@ -26,6 +27,16 @@ type gValue struct {
 	data  [2]uint64
 }
 
+// float returns the value of a GValue initialised for "gfloat".
+//
+// g_value_get_float has a floating-point return, which SyscallN cannot read on
+// Windows: the value is taken from the GValue storage instead. GStreamer keeps
+// a gfloat in the first 32 bits of the union, which is where it sits on the
+// little-endian platforms purego supports.
+func (v *gValue) float() float32 {
+	return math.Float32frombits(uint32(v.data[0]))
+}
+
 var (
 	gobjectOnce   sync.Once
 	gobjectHandle uintptr
@@ -37,8 +48,8 @@ var (
 func dlsymGObject(name string) (uintptr, error) {
 	gobjectOnce.Do(func() {
 		var errs []error
-		for _, soname := range []string{"libgobject-2.0.so.0", "libgobject-2.0.so"} {
-			handle, err := purego.Dlopen(soname, purego.RTLD_NOW|purego.RTLD_GLOBAL)
+		for _, soname := range gobjectLibraryNames() {
+			handle, err := openLibrary(soname)
 			if err == nil {
 				gobjectHandle = handle
 
@@ -51,7 +62,7 @@ func dlsymGObject(name string) (uintptr, error) {
 	if gobjectErr != nil {
 		return 0, gobjectErr
 	}
-	addr, err := purego.Dlsym(gobjectHandle, name)
+	addr, err := lookupSymbol(gobjectHandle, name)
 	if err != nil {
 		return 0, fmt.Errorf("gst: %s: %w", name, err)
 	}
@@ -126,12 +137,7 @@ func (e *Element) GetFloat(name string) (float64, error) {
 	}
 	defer value.unset()
 
-	get, err := gValueGetFloat()
-	if err != nil {
-		return 0, err
-	}
-
-	return float64(get(value)), nil
+	return float64(value.float()), nil
 }
 
 // GetBool reads a boolean property, for example the "mute" of a volume element.
@@ -187,34 +193,4 @@ func (e *Element) GetString(name string) (string, error) {
 	}
 
 	return gostring(*(**byte)(unsafe.Pointer(&result))), nil
-}
-
-var (
-	getFloatOnce sync.Once
-	getFloatFunc func(*gValue) float32
-	getFloatErr  error
-)
-
-// gValueGetFloat wraps g_value_get_float. Its result comes back in a
-// floating-point register, which SyscallN does not read (it only captures the
-// integer ones): RegisterFunc goes through libffi and handles it.
-func gValueGetFloat() (func(*gValue) float32, error) {
-	getFloatOnce.Do(func() {
-		addr, err := dlsymGObject("g_value_get_float")
-		if err != nil {
-			getFloatErr = err
-
-			return
-		}
-		// RegisterFunc panics on a signature it cannot map; that is a binding
-		// bug, but it must not take the caller's process down.
-		defer func() {
-			if r := recover(); r != nil {
-				getFloatErr = fmt.Errorf("gst: g_value_get_float: %v", r)
-			}
-		}()
-		purego.RegisterFunc(&getFloatFunc, addr)
-	})
-
-	return getFloatFunc, getFloatErr
 }
