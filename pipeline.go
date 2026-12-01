@@ -132,3 +132,33 @@ func (e *Element) Close() {
 	}
 	e.ptr = 0
 }
+
+// SendEOS tells the pipeline that the stream ended.
+//
+// A live capture never ends on its own, and a muxer only writes what it still
+// holds once it sees the end-of-stream event: a recording stopped by tearing the
+// pipeline down loses its last page. Measured with a three-second capture, the
+// file came out at 2.58 s — the end of the last sentence, gone.
+func (e *Element) SendEOS() error {
+	if e == nil || e.ptr == 0 {
+		return fmt.Errorf("gst: no pipeline")
+	}
+	newEOS, err := dlsym("gst_event_new_eos")
+	if err != nil {
+		return err
+	}
+	sendEvent, err := dlsym("gst_element_send_event")
+	if err != nil {
+		return err
+	}
+	evt, _, _ := purego.SyscallN(newEOS)
+	if evt == 0 {
+		return fmt.Errorf("gst: cannot create the end-of-stream event")
+	}
+	// gst_element_send_event takes ownership of the event.
+	if ret, _, _ := purego.SyscallN(sendEvent, e.ptr, evt); ret == 0 {
+		return fmt.Errorf("gst: the pipeline refused the end-of-stream event")
+	}
+
+	return nil
+}
