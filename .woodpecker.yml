@@ -1,0 +1,21 @@
+when:
+  - event: [push, pull_request, tag]
+
+steps:
+  - name: test
+    image: registry.fedoraproject.org/fedora:44
+    environment:
+      CGO_ENABLED: "0"
+      GO_VERSION: "1.27.4"
+    commands:
+      - dnf install -y --setopt=install_weak_deps=False git tar gzip make gcc golang
+      - |
+        if ! command -v go >/dev/null || [ "$(go env GOVERSION)" != "go${GO_VERSION}" ]; then
+          curl -fsSL "https://go.dev/dl/go${GO_VERSION}.linux-amd64.tar.gz" | tar -C /usr/local -xz
+          export PATH="/usr/local/go/bin:$PATH"
+        fi
+      - go version
+      - dnf install -y --setopt=install_weak_deps=False
+        gstreamer1 gstreamer1-devel gstreamer1-plugins-base
+        gstreamer1-plugins-good gstreamer1-plugins-bad-free
+      - make build vet test
