@@ -10,8 +10,8 @@ steps:
       - dnf install -y --setopt=install_weak_deps=False git tar gzip make gcc golang
       - |
         GO_VERSION=1.27.4
-        if ! command -v go >/dev/null || [ "$(go env GOVERSION)" != "go${GO_VERSION}" ]; then
-          curl -fsSL "https://go.dev/dl/go${GO_VERSION}.linux-amd64.tar.gz" | tar -C /usr/local -xz
+        if ! command -v go >/dev/null || [ "$(go env GOVERSION)" != "go$${GO_VERSION}" ]; then
+          curl -fsSL "https://go.dev/dl/go$${GO_VERSION}.linux-amd64.tar.gz" | tar -C /usr/local -xz
           export PATH="/usr/local/go/bin:$PATH"
         fi
       - go version
