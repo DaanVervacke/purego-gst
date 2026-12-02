@@ -1,4 +1,4 @@
-module gitlab.com/metal3d/gst-purego
+module metal3d.org/purego/gst
 
 go 1.25.0
 

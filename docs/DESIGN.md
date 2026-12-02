@@ -2,7 +2,7 @@
 
 A cgo-free binding for [GStreamer](https://gstreamer.freedesktop.org/). It is
 written in the same spirit as
-[`gtk4-purego`](https://gitlab.com/metal3d/gtk4-purego) — shared object opened at
+[`gtk4-purego`](https://metal3d.org/purego/gtk4) — shared object opened at
 run time with [purego](https://github.com/ebitengine/purego), symbols resolved
 when first needed, no C linked at build time — but it is about GStreamer and
 nothing else.

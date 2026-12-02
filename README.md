@@ -2,7 +2,7 @@
 
 A cgo-free binding for [GStreamer](https://gstreamer.freedesktop.org/), loaded at
 run time with [purego](https://github.com/ebitengine/purego), in the same spirit
-as [gtk4-purego](https://gitlab.com/metal3d/gtk4-purego).
+as [gtk4-purego](https://metal3d.org/purego/gtk4).
 
 The binding is deliberately small: it covers building a pipeline from its
 description, driving its state, reading its bus, moving the cursor, reading
@@ -80,7 +80,7 @@ sudo dnf install gstreamer1 gstreamer1-plugins-base gstreamer1-plugins-good \
 
 ## Related projects
 
-[gtk4-purego](https://gitlab.com/metal3d/gtk4-purego) is the GTK4 binding this
+[gtk4-purego](https://metal3d.org/purego/gtk4) is the GTK4 binding this
 project is modelled on. The two divide the work: `gtk4-purego` owns the window
 and its widgets, `gst-purego` runs the pipeline, and neither imports the other.
 An application that needs both depends on both and keeps the rendering between
