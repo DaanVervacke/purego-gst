@@ -87,8 +87,12 @@ func (e *Element) PullSample() (*Sample, error) {
 	return sample, nil
 }
 
+// mapBuffer reads the bytes of a pulled sample. The buffer APIs are core
+// libgstreamer symbols: unix dlsym would find them through the gstapp handle's
+// dependencies, but GetProcAddress searches one DLL only, so they are resolved
+// through the libgstreamer handle.
 func (s *Sample) mapBuffer() error {
-	getBuffer, err := dlsymApp("gst_sample_get_buffer")
+	getBuffer, err := dlsym("gst_sample_get_buffer")
 	if err != nil {
 		return err
 	}
@@ -97,11 +101,11 @@ func (s *Sample) mapBuffer() error {
 		return nil
 	}
 
-	mapAddr, err := dlsymApp("gst_buffer_map")
+	mapAddr, err := dlsym("gst_buffer_map")
 	if err != nil {
 		return err
 	}
-	unmapAddr, err := dlsymApp("gst_buffer_unmap")
+	unmapAddr, err := dlsym("gst_buffer_unmap")
 	if err != nil {
 		return err
 	}
@@ -134,7 +138,7 @@ func (s *Sample) Close() {
 	if s == nil || s.ptr == 0 {
 		return
 	}
-	if addr, err := dlsymApp("gst_sample_unref"); err == nil {
+	if addr, err := dlsym("gst_sample_unref"); err == nil {
 		purego.SyscallN(addr, s.ptr)
 	}
 	s.ptr = 0
